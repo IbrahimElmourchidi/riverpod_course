@@ -1,0 +1,120 @@
+name: Server
+
+on:
+  push:
+    branches: [main]
+    tags: ["server-v*"]
+    paths: ["restaurant_ops_server/**", ".github/workflows/server.yml"]
+  pull_request:
+    paths: ["restaurant_ops_server/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: restaurant_ops_server
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl gives one static file that runs on any Linux, old or new.
+          - { name: linux-x64, os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { name: windows-x64, os: windows-latest, targets: x86_64-pc-windows-msvc }
+          # One file for both Apple Silicon and Intel.
+          - { name: macos-universal, os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+          rustup target add ${{ matrix.targets }}
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -qy musl-tools; fi
+
+      - name: Check and test
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Build
+        run: |
+          mkdir -p dist/package
+          for target in ${{ matrix.targets }}; do cargo build --locked --release --target "$target"; done
+          case "$RUNNER_OS" in
+            macOS)
+              lipo -create -output dist/package/restaurant_ops_server target/*-apple-darwin/release/restaurant_ops_server
+              codesign --force --sign - dist/package/restaurant_ops_server ;;
+            Windows) cp "target/${{ matrix.targets }}/release/restaurant_ops_server.exe" dist/package/ ;;
+            Linux) cp "target/${{ matrix.targets }}/release/restaurant_ops_server" dist/package/ ;;
+          esac
+          cp README.md dist/package/
+
+      - name: Run the finished file
+        run: |
+          dist/package/restaurant_ops_server --port 18080 --db "$RUNNER_TEMP/smoke.db" &
+          server=$!
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:18080/health && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:18080/tables | grep '"T12"' > /dev/null
+          curl -sf http://127.0.0.1:18080/reports/today | grep '"sales":4420' > /dev/null
+          curl -sf http://127.0.0.1:18080/images/mint-tea.png -o /dev/null
+          kill "$server"
+
+      - name: Pack
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          file="restaurant_ops_server-$version-${{ matrix.name }}"
+          cd dist/package
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "../$file.zip" .; else tar -czf "../$file.tar.gz" *; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: restaurant_ops_server/dist/restaurant_ops_server-*
+          if-no-files-found: error
+
+  # git tag server-v0.1.0 && git push origin server-v0.1.0
+  release:
+    if: startsWith(github.ref, 'refs/tags/server-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: restaurant_ops_server/dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$GITHUB_REF_NAME" != "server-v$version" ]; then
+            echo "The tag is $GITHUB_REF_NAME but Cargo.toml says $version"; exit 1
+          fi
+          cd dist
+          sha256sum restaurant_ops_server-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Restaurant Ops server $version" \
+            --notes "Pick the file for your system, then follow [the guide](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME/restaurant_ops_server#run-it)." \
+            restaurant_ops_server-* SHA256SUMS.txt

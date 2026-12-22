@@ -1,0 +1,46 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+
+# Rust server
+target/
+*.db
+*.db-journal
+
+# Flutter app
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+coverage/
+*.iml
+local.properties
+
+# Editors and systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# The videos are made in another workspace. Nothing from it belongs here.
+/episodes/
+/episodes_resources/
+/video/
+/renders/
+/voice/
+/pipeline/
+.hyperframes*/
+node_modules/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.srt
