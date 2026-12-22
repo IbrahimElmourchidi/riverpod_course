@@ -53,60 +53,17 @@ curl -X PUT localhost:8080/server/chaos -H 'content-type: application/json' -d '
 
 A request that fails on purpose never changes any data.
 
-## Addresses
+## What can the app ask for?
 
-Prices are whole EGP, times are UTC. A wrong request answers with
-`{"error": {"code": "table_busy", "message": "Table T01 is already taken."}}`.
+The menu, the tables, the orders, the bill, sales reports, and live updates when something changes:
 
-| Method | Address | What it does |
-|---|---|---|
-| `GET` | `/health` | Is the server up? |
-| `GET` | `/server` | Version, start time, connected phones, slow/fail switches |
-| `PUT` | `/server/chaos` | Make the server slow or unreliable: `{"delayMs": 2000, "failPercent": 30}` |
-| `GET` | `/staff` | Waiters, chefs and the manager |
-| `GET` | `/staff/{id}/shift` | What a waiter sold today and which tables are still open |
-| `POST` | `/login` | Manager PIN: `{"pin": "123456"}`. Returns a token |
-| `GET` | `/categories` | The 4 menu categories |
-| `GET` | `/dishes` | The menu. Filters: `/dishes?category=ful&search=tahini` |
-| `GET` | `/dishes/{id}` | One dish |
-| `PATCH` | `/dishes/{id}` | Switch a dish on or off: `{"available": false}` |
-| `GET` | `/images/{file}` | Dish pictures |
-| `GET` | `/tables` | All 12 tables with their status |
-| `GET` | `/tables/{id}` | One table |
-| `POST` | `/tables/{id}/seat` | Seat guests and open a draft order: `{"guests": 4}` |
-| `POST` | `/tables/{id}/orders` | Another round for the same guests |
-| `POST` | `/tables/{id}/call` | Call the waiter: `{"reason": "help"}` or `"bill"` |
-| `DELETE` | `/tables/{id}/call` | The waiter answered |
-| `GET` | `/tables/{id}/bill` | Everything the table ordered |
-| `POST` | `/tables/{id}/close` | Close the bill and free the table |
-| `GET` | `/orders` | Open orders, oldest first. Filters: `/orders?status=pending&table=T01` |
-| `GET` | `/orders/{id}` | One order |
-| `PUT` | `/orders/{id}/lines` | Replace the lines: `{"lines": [{"dishId": "mint-tea", "qty": 2}]}` |
-| `PATCH` | `/orders/{id}` | Move it along: `{"status": "pending"}`, then preparing, ready, served |
-| `DELETE` | `/orders/{id}` | Throw away a draft |
-| `POST` | `/orders/{id}/void` | Manager only: `{"reason": "Wrong table"}` |
-| `GET` | `/reports/{range}` | Sales for today, yesterday or week |
-| `GET` | `/ws` | Live updates (WebSocket): `/ws?name=Omar&role=waiter` |
-| `GET` | `/` | A page that lists these addresses |
+```sh
+curl localhost:8080/dishes
+curl -X POST localhost:8080/tables/T08/seat -H 'content-type: application/json' -d '{"guests": 4}'
+```
 
-An order moves `creating → pending → preparing → ready → served → closed`. The kitchen can take
-one step back (Undo). Asking for the status an order already has is not an error.
-
-## Live updates
-
-Connect to `ws://localhost:8080/ws?name=Omar&role=waiter`. The server sends JSON messages:
-
-| `type` | Also contains | When |
-|---|---|---|
-| `hello` | `version` | right after connecting |
-| `order.updated` | `order` | an order was created, edited, moved, closed or voided |
-| `order.deleted` | `orderId`, `tableId` | a draft was thrown away |
-| `table.updated` | `table` | a table's status, guests, call or total changed |
-| `dish.updated` | `dish` | a dish was switched on or off |
-| `devices.updated` | `devices` | a phone connected or left |
-| `refresh` | | this phone missed messages: load everything again |
-
-The phone only listens. Changes go through the addresses above.
+**[The API guide](docs/README.md)** explains every address: what to send, what you get back, and what
+can go wrong, with examples. The page at <http://localhost:8080> lists them too.
 
 ## Build it yourself
 

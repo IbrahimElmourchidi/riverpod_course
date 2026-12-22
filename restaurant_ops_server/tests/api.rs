@@ -105,6 +105,7 @@ fn reports_match_the_design_at_any_time_of_day() {
             assert_eq!(db.report("yesterday", now).unwrap().sales, 6180);
             let week = db.report("week", now).unwrap();
             assert_eq!((week.chart.len(), week.sales), (7, 4420 + 6180 + 5600 + 6820 + 7570 + 5350 + 5060));
+            assert_eq!(week.change_percent, None, "the week before has only one day of sales");
         }
     }
 }
@@ -297,15 +298,16 @@ async fn phones_hear_about_changes() {
 #[tokio::test]
 async fn the_docs_list_every_address_and_nothing_else() {
     let app = server();
-    let readme = include_str!("../README.md");
+    let docs = include_str!("../docs/README.md");
     for (method, path, _) in ENDPOINTS {
-        assert!(readme.contains(&format!("| `{method}` | `{path}` |")), "README misses {method} {path}");
+        assert!(docs.contains(&format!("\n| `{method}` | [`{path}`](#")), "the list misses {method} {path}");
+        assert!(docs.contains(&format!("\n`{method} {path}`\n")), "no section explains {method} {path}");
         let real = path.replace("{range}", "today").replace("{file}", "mint-tea.png").replace("{id}", "x");
         let (_, value) = send(&app, method, &real, Value::Null, "").await;
         let code = value["error"]["code"].as_str().unwrap_or("");
         assert!(!["no_such_address", "wrong_method"].contains(&code), "{method} {path} has no handler");
     }
-    assert_eq!(readme.matches("` | `/").count(), ENDPOINTS.len(), "README lists an address the server doesn't have");
+    assert_eq!(docs.matches("` | [`/").count(), ENDPOINTS.len(), "the list has an address the server doesn't have");
 }
 
 #[test]

@@ -65,7 +65,7 @@ jobs:
             Windows) cp "target/${{ matrix.targets }}/release/restaurant_ops_server.exe" dist/package/ ;;
             Linux) cp "target/${{ matrix.targets }}/release/restaurant_ops_server" dist/package/ ;;
           esac
-          cp README.md dist/package/
+          cp -r README.md docs ../LICENSE dist/package/
 
       - name: Run the finished file
         run: |

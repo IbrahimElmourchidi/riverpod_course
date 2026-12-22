@@ -30,7 +30,7 @@ use crate::{
 const MAX_TRIES: u32 = 5;
 const LOCK_FOR: Duration = Duration::from_secs(5 * 60);
 
-/// Method, path, what it does. The home page and the README list exactly these.
+/// Method, path, what it does. The home page and `docs/README.md` list exactly these.
 pub const ENDPOINTS: [(&str, &str, &str); 28] = [
     ("GET", "/health", "Is the server up?"),
     ("GET", "/server", "Version, start time, connected phones, slow/fail switches"),

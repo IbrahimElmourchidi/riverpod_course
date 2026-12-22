@@ -543,7 +543,14 @@ impl Db {
             _ => return Err(ApiError::not_found(format!("Report \"{range}\" (try today, yesterday or week)"))),
         };
         let (sales, orders, guests) = self.totals(from, to)?;
-        let (before, ..) = self.totals(from - 7 * DAY, to - 7 * DAY)?;
+        // Only a fair comparison counts: the sales must go back to the first day of the older period.
+        let oldest: Option<i64> =
+            self.connection
+                .query_row("SELECT min(closed_at) FROM orders WHERE status = 'closed'", [], |row| row.get(0))?;
+        let before = match oldest {
+            Some(oldest) if oldest < from - 6 * DAY => self.totals(from - 7 * DAY, to - 7 * DAY)?.0,
+            _ => 0,
+        };
 
         let mut query = self.connection.prepare_cached(
             "SELECT (closed_at - ?1) / ?3, sum(qty * unit_price) FROM orders JOIN order_lines ON order_id = orders.id

@@ -1,8 +1,9 @@
 [package]
 name = "restaurant_ops_server"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Local backend for the Restaurant Ops app of the Riverpod course"
+license = "MIT"
 publish = false
 
 [dependencies]
